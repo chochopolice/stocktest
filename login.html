@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Dashboard — ログイン</title>
+
+  <!-- AWS Cognito SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/amazon-cognito-identity-js/dist/amazon-cognito-identity.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=DM+Mono:wght@400;500&display=swap');
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #131929;
+      --border:    rgba(255,255,255,0.08);
+      --blue:      #3b82f6;
+      --blue-dim:  #1d4ed8;
+      --text:      #f1f5f9;
+      --muted:     #64748b;
+      --danger:    #ef4444;
+      --success:   #22c55e;
+      --radius:    12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* ---- 左パネル ---- */
+    .panel-left {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 3rem;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo {
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      color: var(--blue);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 3rem;
+    }
+
+    .panel-left h1 {
+      font-size: clamp(28px, 3vw, 42px);
+      font-weight: 500;
+      line-height: 1.25;
+      margin-bottom: 1rem;
+    }
+
+    .panel-left p {
+      font-size: 15px;
+      color: var(--muted);
+      line-height: 1.75;
+      margin-bottom: 2.5rem;
+    }
+
+    .tickers {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ticker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+    }
+
+    .ticker-sym  { color: var(--text); }
+    .ticker-up   { color: var(--success); }
+    .ticker-down { color: var(--danger); }
+
+    /* ---- 右パネル ---- */
+    .panel-right {
+      width: 420px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 3rem 2.5rem;
+    }
+
+    .panel-right h2 { font-size: 22px; font-weight: 500; margin-bottom: 4px; }
+    .panel-right .sub { font-size: 14px; color: var(--muted); margin-bottom: 2rem; }
+
+    /* タブ */
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.75rem; }
+    .tab  {
+      flex: 1; text-align: center; padding: 10px;
+      font-size: 14px; cursor: pointer; color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+    }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+    /* フォーム */
+    .form-section { display: none; }
+    .form-section.active { display: block; }
+
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.04em; }
+    .field input {
+      width: 100%; padding: 10px 14px;
+      font-size: 14px; font-family: inherit;
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      outline: none; transition: border-color .15s;
+    }
+    .field input:focus { border-color: var(--blue); }
+
+    /* エラー */
+    .error {
+      font-size: 12px; color: var(--danger);
+      min-height: 18px; margin-bottom: 12px;
+    }
+
+    /* 確認コード画面 */
+    .confirm-note { font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.7; }
+
+    /* ボタン */
+    .btn-primary {
+      width: 100%; padding: 11px;
+      background: var(--blue); color: #fff;
+      border: none; border-radius: 8px;
+      font-size: 14px; font-family: inherit; font-weight: 500;
+      cursor: pointer; transition: background .15s;
+      margin-bottom: 14px;
+    }
+    .btn-primary:hover    { background: var(--blue-dim); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ローディングスピナー */
+    .btn-primary.loading::after {
+      content: '';
+      display: inline-block;
+      width: 12px; height: 12px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      margin-left: 8px; vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 区切り */
+    .divider {
+      display: flex; align-items: center; gap: 10px;
+      margin: 4px 0 14px;
+    }
+    .divider hr { flex: 1; border: none; border-top: 1px solid var(--border); }
+    .divider span { font-size: 12px; color: var(--muted); }
+
+    /* Googleボタン */
+    .btn-google {
+      width: 100%; padding: 10px;
+      background: transparent; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      font-size: 14px; font-family: inherit;
+      cursor: pointer; transition: background .15s;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .btn-google:hover { background: var(--surface); }
+
+    .g-icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* フォーム切替リンク */
+    .switch { text-align: center; font-size: 12px; color: var(--muted); margin-top: 1.25rem; }
+    .switch a { color: var(--blue); cursor: pointer; text-decoration: none; }
+    .switch a:hover { text-decoration: underline; }
+
+    /* パスワードを忘れた */
+    .forgot { text-align: right; font-size: 12px; margin-top: -8px; margin-bottom: 14px; }
+    .forgot a { color: var(--blue); cursor: pointer; text-decoration: none; }
+
+    /* 成功メッセージ */
+    .success-msg { font-size: 12px; color: var(--success); margin-bottom: 12px; }
+
+    /* レスポンシブ */
+    @media (max-width: 768px) {
+      .panel-left { display: none; }
+      .panel-right { width: 100%; padding: 2rem 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ========== 左パネル ========== -->
+<div class="panel-left">
+  <div class="logo">Stock Dashboard</div>
+  <h1>マーケットを、<br>あなたの手元に。</h1>
+  <p>リアルタイムの株価情報をどこからでも。<br>ログインしてポートフォリオを確認しましょう。</p>
+  <div class="tickers">
+    <div class="ticker"><span class="ticker-sym">AAPL</span><span class="ticker-up">▲ +1.24%</span></div>
+    <div class="ticker"><span class="ticker-sym">GOOGL</span><span class="ticker-up">▲ +0.87%</span></div>
+    <div class="ticker"><span class="ticker-sym">TSLA</span><span class="ticker-down">▼ −0.53%</span></div>
+    <div class="ticker"><span class="ticker-sym">AMZN</span><span class="ticker-up">▲ +2.10%</span></div>
+  </div>
+</div>
+
+<!-- ========== 右パネル ========== -->
+<div class="panel-right">
+  <h2>ようこそ</h2>
+  <p class="sub">アカウントにサインインしてください</p>
+
+  <!-- タブ -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('login')">ログイン</div>
+    <div class="tab"        onclick="switchTab('signup')">新規登録</div>
+  </div>
+
+  <!-- ===== ログインフォーム ===== -->
+  <div id="login-section" class="form-section active">
+    <div class="error" id="login-err"></div>
+    <div class="field">
+      <label>メールアドレス</label>
+      <input type="email" id="login-email" placeholder="you@example.com" />
+    </div>
+    <div class="field">
+      <label>パスワード</label>
+      <input type="password" id="login-password" placeholder="••••••••" />
+    </div>
+    <div class="forgot"><a onclick="showForgot()">パスワードを忘れた方</a></div>
+    <button class="btn-primary" id="login-btn" onclick="handleLogin()">ログイン</button>
+    <div class="divider"><hr><span>または</span><hr></div>
+    <button class="btn-google" onclick="handleGoogleLogin()">
+      <svg class="g-icon" viewBox="0 0 18 18">
+        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 14.013 17.64 11.706 17.64 9.2z"/>
+        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
+        <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.347 2.827.957 4.042l3.007-2.332z"/>
+        <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+      </svg>
+      Googleでログイン
+    </button>
+    <div class="switch">アカウントをお持ちでない方は <a onclick="switchTab('signup')">新規登録</a></div>
+  </div>
+
+  <!-- ===== 新規登録フォーム ===== -->
+  <div id="signup-section" class="form-section">
+    <div class="error" id="signup-err"></div>
+    <div class="field">
+      <label>メールアドレス</label>
+      <input type="email" id="signup-email" placeholder="you@example.com" />
+    </div>
+    <div class="field">
+      <label>パスワード（8文字以上・大文字・数字・記号を含む）</label>
+      <input type="password" id="signup-password" placeholder="••••••••" />
+    </div>
+    <button class="btn-primary" id="signup-btn" onclick="handleSignUp()">アカウントを作成</button>
+    <div class="divider"><hr><span>または</span><hr></div>
+    <button class="btn-google" onclick="handleGoogleLogin()">
+      <svg class="g-icon" viewBox="0 0 18 18">
+        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 14.013 17.64 11.706 17.64 9.2z"/>
+        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
+        <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.347 2.827.957 4.042l3.007-2.332z"/>
+        <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+      </svg>
+      Googleで登録
+    </button>
+    <div class="switch">すでにアカウントをお持ちの方は <a onclick="switchTab('login')">ログイン</a></div>
+  </div>
+
+  <!-- ===== 確認コード入力フォーム ===== -->
+  <div id="confirm-section" class="form-section">
+    <p class="confirm-note">登録したメールアドレスに確認コードを送信しました。<br>コードを入力して登録を完了してください。</p>
+    <div class="error" id="confirm-err"></div>
+    <div class="field">
+      <label>確認コード</label>
+      <input type="text" id="confirm-code" placeholder="123456" maxlength="6" inputmode="numeric" />
+    </div>
+    <button class="btn-primary" id="confirm-btn" onclick="handleConfirm()">確認して登録完了</button>
+    <div class="switch"><a onclick="switchTab('signup')">← 登録画面に戻る</a></div>
+  </div>
+
+  <!-- ===== パスワードリセットフォーム ===== -->
+  <div id="forgot-section" class="form-section">
+    <p class="confirm-note">登録済みのメールアドレスを入力してください。<br>パスワードリセット用のコードを送信します。</p>
+    <div class="error" id="forgot-err"></div>
+    <div class="success-msg" id="forgot-success"></div>
+    <div class="field">
+      <label>メールアドレス</label>
+      <input type="email" id="forgot-email" placeholder="you@example.com" />
+    </div>
+    <div class="field" id="reset-code-field" style="display:none">
+      <label>確認コード</label>
+      <input type="text" id="reset-code" placeholder="123456" maxlength="6" />
+    </div>
+    <div class="field" id="reset-pass-field" style="display:none">
+      <label>新しいパスワード</label>
+      <input type="password" id="reset-password" placeholder="••••••••" />
+    </div>
+    <button class="btn-primary" id="forgot-btn" onclick="handleForgot()">コードを送信</button>
+    <div class="switch"><a onclick="switchTab('login')">← ログインに戻る</a></div>
+  </div>
+
+</div><!-- /panel-right -->
+
+<!-- ========== auth.js ========== -->
+<script src="auth.js"></script>
+
+<script>
+  // ============================================================
+  // Cognito 設定 (auth.js の COGNITO_CONFIG と揃える)
+  // ============================================================
+  // auth.js 側の変数をそのまま参照します
+
+  let pendingEmail = '';    // 確認コード送信先メール
+  let forgotMode   = false; // パスワードリセット: コード送信済みフラグ
+
+  // ============================================================
+  // タブ切替
+  // ============================================================
+  function switchTab(tab) {
+    ['login','signup','confirm','forgot'].forEach(id => {
+      document.getElementById(id + '-section').classList.remove('active');
+    });
+    document.getElementById(tab + '-section').classList.add('active');
+
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', (tab === 'login' && i === 0) || (tab === 'signup' && i === 1));
+    });
+  }
+
+  function showForgot() { switchTab('forgot'); }
+
+  // ============================================================
+  // ローディング制御
+  // ============================================================
+  function setLoading(btnId, loading) {
+    const btn = document.getElementById(btnId);
+    btn.disabled = loading;
+    btn.classList.toggle('loading', loading);
+  }
+
+  // ============================================================
+  // ログイン
+  // ============================================================
+  function handleLogin() {
+    const email    = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const errEl    = document.getElementById('login-err');
+    errEl.textContent = '';
+
+    if (!email || !password) { errEl.textContent = 'メールアドレスとパスワードを入力してください'; return; }
+
+    setLoading('login-btn', true);
+
+    signIn(email, password,
+      (session) => {
+        // ログイン成功 → メインページへ
+        window.location.href = 'index.html';
+      },
+      (err) => {
+        setLoading('login-btn', false);
+        errEl.textContent = translateError(err);
+      }
+    );
+  }
+
+  // ============================================================
+  // 新規登録
+  // ============================================================
+  function handleSignUp() {
+    const email    = document.getElementById('signup-email').value.trim();
+    const password = document.getElementById('signup-password').value;
+    const errEl    = document.getElementById('signup-err');
+    errEl.textContent = '';
+
+    if (!email || !password) { errEl.textContent = 'すべての項目を入力してください'; return; }
+    if (password.length < 8) { errEl.textContent = 'パスワードは8文字以上にしてください'; return; }
+
+    setLoading('signup-btn', true);
+    pendingEmail = email;
+
+    signUp(email, password,
+      (user) => {
+        setLoading('signup-btn', false);
+        switchTab('confirm');
+      },
+      (err) => {
+        setLoading('signup-btn', false);
+        errEl.textContent = translateError(err);
+      }
+    );
+  }
+
+  // ============================================================
+  // 確認コード検証
+  // ============================================================
+  function handleConfirm() {
+    const code  = document.getElementById('confirm-code').value.trim();
+    const errEl = document.getElementById('confirm-err');
+    errEl.textContent = '';
+
+    if (!code) { errEl.textContent = '確認コードを入力してください'; return; }
+
+    setLoading('confirm-btn', true);
+
+    confirmSignUp(pendingEmail, code,
+      () => {
+        setLoading('confirm-btn', false);
+        // 確認完了 → ログイン画面へ
+        switchTab('login');
+        document.getElementById('login-err').textContent = '';
+        document.getElementById('login-email').value = pendingEmail;
+      },
+      (err) => {
+        setLoading('confirm-btn', false);
+        errEl.textContent = translateError(err);
+      }
+    );
+  }
+
+  // ============================================================
+  // パスワードリセット
+  // ============================================================
+  function handleForgot() {
+    const errEl     = document.getElementById('forgot-err');
+    const successEl = document.getElementById('forgot-success');
+    errEl.textContent     = '';
+    successEl.textContent = '';
+
+    if (!forgotMode) {
+      // Step1: コード送信
+      const email = document.getElementById('forgot-email').value.trim();
+      if (!email) { errEl.textContent = 'メールアドレスを入力してください'; return; }
+
+      setLoading('forgot-btn', true);
+      pendingEmail = email;
+
+      forgotPassword(email,
+        () => {
+          setLoading('forgot-btn', false);
+          successEl.textContent = '確認コードを送信しました';
+          document.getElementById('reset-code-field').style.display = 'block';
+          document.getElementById('reset-pass-field').style.display = 'block';
+          document.getElementById('forgot-btn').textContent = 'パスワードをリセット';
+          forgotMode = true;
+        },
+        (err) => {
+          setLoading('forgot-btn', false);
+          errEl.textContent = translateError(err);
+        }
+      );
+    } else {
+      // Step2: 新パスワード確定
+      const code     = document.getElementById('reset-code').value.trim();
+      const newPass  = document.getElementById('reset-password').value;
+      if (!code || !newPass) { errEl.textContent = 'コードと新しいパスワードを入力してください'; return; }
+
+      setLoading('forgot-btn', true);
+
+      confirmPassword(pendingEmail, code, newPass,
+        () => {
+          setLoading('forgot-btn', false);
+          forgotMode = false;
+          switchTab('login');
+        },
+        (err) => {
+          setLoading('forgot-btn', false);
+          errEl.textContent = translateError(err);
+        }
+      );
+    }
+  }
+
+  // ============================================================
+  // Googleログイン
+  // ============================================================
+  function handleGoogleLogin() {
+    signInWithGoogle(); // auth.js の関数を呼ぶ
+  }
+
+  // ============================================================
+  // Google OAuthコールバック処理 (URLにcodeがある場合)
+  // ============================================================
+  (async function checkCallback() {
+    if (new URLSearchParams(window.location.search).has('code')) {
+      try {
+        await handleGoogleCallback();
+        window.location.href = 'index.html';
+      } catch (e) {
+        console.error('Google callback error:', e);
+      }
+    }
+  })();
+
+  // ============================================================
+  // Cognitoエラーコードを日本語に変換
+  // ============================================================
+  function translateError(err) {
+    const map = {
+      'NotAuthorizedException':       'メールアドレスまたはパスワードが正しくありません',
+      'UserNotFoundException':        'このメールアドレスは登録されていません',
+      'UsernameExistsException':      'このメールアドレスはすでに登録されています',
+      'InvalidPasswordException':     'パスワードの形式が正しくありません（大文字・数字・記号を含む8文字以上）',
+      'CodeMismatchException':        '確認コードが正しくありません',
+      'ExpiredCodeException':         '確認コードの有効期限が切れています。再度登録してください',
+      'LimitExceededException':       '試行回数が上限を超えました。しばらく経ってから再試行してください',
+      'NewPasswordRequired':          '初回ログインです。パスワードの変更が必要です',
+      'NetworkError':                 'ネットワークエラーが発生しました。接続を確認してください',
+    };
+    return map[err.code] || err.message || '予期しないエラーが発生しました';
+  }
+</script>
+</body>
+</html>
